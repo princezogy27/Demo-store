@@ -3,8 +3,9 @@ import { Star, Heart, GitCompareArrows, ShoppingCart, Truck, ShieldCheck, BadgeC
 import { formatNaira, productImage } from '../lib/format';
 import { useStore } from '../contexts/StoreContext';
 import { useAuth } from '../contexts/AuthContext';
+import type { Product } from '../lib/types';
 
-export default function ProductCard({ product, layout = 'grid' }: { product: any; layout?: string }) {
+export default function ProductCard({ product, layout = 'grid' }: { product: Product; layout?: string }) {
   const { addToCart, toggleWishlist, wishlist, toggleCompare, compare } = useStore();
   const { isReseller } = useAuth();
   const price = isReseller && product.wholesale_price ? Number(product.wholesale_price) : Number(product.price);

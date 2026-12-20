@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { Phone, MapPin, Clock, MessageCircle, Mail, ShieldCheck } from 'lucide-react';
-import { waLink, WHATSAPP_NUMBER } from '../lib/format';
+import { waLink } from '../lib/format';
 
 export default function Footer() {
   return (
