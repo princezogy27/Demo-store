@@ -1,16 +1,17 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Mail, Lock, User, Phone } from 'lucide-react';
 import supabase from '../lib/supabase';
 import { signInWithGoogle } from '../lib/googleAuth';
 import { apiPost } from '../lib/api';
+import { errorMessage } from '../lib/types';
 
 export default function Login() {
   const navigate = useNavigate();
   const [mode, setMode] = useState<'signin' | 'signup'>('signin');
   const [name, setName] = useState(''); const [email, setEmail] = useState(''); const [phone, setPhone] = useState(''); const [password, setPassword] = useState('');
   const [err, setErr] = useState(''); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
-  async function submit(e: any) {
+  async function submit(e: FormEvent) {
     e.preventDefault(); setErr(''); setMsg(''); setBusy(true);
     try {
       if (mode === 'signup') {
@@ -18,7 +19,7 @@ export default function Login() {
         if (password.length < 6) throw new Error('Password must be at least 6 characters');
         const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { name, phone } } });
         if (error) throw error;
-        if (data.user) { try { await apiPost('/api/profiles', { id: data.user.id, email, name, phone }); } catch {} }
+        if (data.user) { try { await apiPost('/api/profiles', { id: data.user.id, email, name, phone }); } catch { /* profile is created again on first sign in */ } }
         if (data.session) { setMsg('Account created — welcome to Eskimi!'); setTimeout(() => navigate('/account'), 700); }
         else setMsg('Account created! Check your email to confirm, then sign in.');
       } else {
@@ -26,7 +27,7 @@ export default function Login() {
         if (error) throw error;
         navigate(email === 'admin@eskimi.ng' ? '/admin' : '/account');
       }
-    } catch (er: any) { setErr(er.message || 'Authentication failed'); }
+    } catch (er) { setErr(errorMessage(er, 'Authentication failed')); }
     finally { setBusy(false); }
   }
   return (

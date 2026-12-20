@@ -1,19 +1,20 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { Cctv, Zap, Cable, CheckCircle2, Send } from 'lucide-react';
 import { apiPost } from '../lib/api';
+import { errorMessage } from '../lib/types';
 
 export function ServiceForm({ preset = 'Installation booking', title }: { preset?: string; title?: string }) {
   const [f, setF] = useState({ name: '', business: '', phone: '', email: '', items: '', qty: '', message: '', type: preset });
   const [msg, setMsg] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   function set(k: string, v: string) { setF(s => ({ ...s, [k]: v })); }
-  async function submit(e: any) {
+  async function submit(e: FormEvent) {
     e.preventDefault(); setMsg(''); setErr('');
     if (!f.name.trim()) { setErr('Please enter your name'); return; }
     if (f.phone.replace(/\D/g, '').length < 10) { setErr('Please enter a valid phone / WhatsApp number'); return; }
     setBusy(true);
     try { await apiPost('/api/quotes', { type: f.type, name: f.name, business: f.business, phone: f.phone, email: f.email, items_needed: f.items, quantity: f.qty, message: f.message }); setMsg('Request sent! Eskimi will call/WhatsApp you within working hours (Mon–Sat 8am–7pm) to confirm details and a site survey.'); setF({ name: '', business: '', phone: '', email: '', items: '', qty: '', message: '', type: preset }); }
-    catch (er: any) { setErr(er.message || 'Could not send. Please WhatsApp us directly.'); }
+    catch (er) { setErr(errorMessage(er, 'Could not send. Please WhatsApp us directly.')); }
     finally { setBusy(false); }
   }
   const inp = "mt-1 w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm bg-white";
@@ -51,7 +52,7 @@ export default function Services() {
           { icon: Cctv, title: 'CCTV Installation', price: 'Site survey from ₦15,000 (credited on install)', points: ['Camera mounting, cabling & trunking', 'DVR/NVR setup, hard drive & remote viewing (phone app)', 'Power supply, surge protection & labelling', 'User training + warranty on workmanship'], cta: '/shop?category=1', ctaLabel: 'Shop CCTV Kits' },
           { icon: Zap, title: 'Solar / Inverter Installation', price: 'Load audit & installation from ₦35,000', points: ['Home/office load audit & correct sizing', 'Battery, inverter, panels & changeover wiring', 'Solar mounting, earthing & protection', 'Handover training & battery care guide'], cta: '/shop?category=2', ctaLabel: 'Shop Power Solutions' },
           { icon: Cable, title: 'Cabling & Networking', price: 'From ₦8,000 per point', points: ['Cat6 structured cabling for offices & estates', 'Wi-Fi access points & router configuration', 'HDMI/coax runs for TVs & projectors', 'Testing, labelling & documentation'], cta: '/shop?category=3', ctaLabel: 'Shop Cables' },
-        ].map((s: any, i: number) => (
+        ].map((s, i) => (
           <div key={i} className="bg-white border border-slate-200 rounded-3xl p-6 flex flex-col hover:shadow-lg transition">
             <span className="bg-blue-50 text-brand rounded-2xl p-3 w-fit"><s.icon size={26} /></span>
             <h2 className="font-display font-extrabold text-navy text-xl mt-3">{s.title}</h2>
@@ -65,7 +66,7 @@ export default function Services() {
         <div className="bg-navy rounded-3xl p-6 sm:p-8 text-white">
           <h2 className="font-display text-2xl font-extrabold">How installation works</h2>
           <ol className="mt-4 space-y-4 text-sm">
-            {[['1. Tell us what you need', 'Fill the booking form or WhatsApp us with photos of your space / appliance list.'], ['2. Site survey & fixed quote', 'We visit (Lagos/Ogun), audit load or camera positions, and give a written fixed price — no surprises.'], ['3. Installation day', 'Neat wiring, labelled connections, testing and cleanup. Most home installs finish same day.'], ['4. Handover & warranty', 'We configure your app/remote viewing, train you, and issue warranty cards for products + workmanship.']].map(([t, d]: any, i: number) => <li key={i} className="flex gap-3"><span className="bg-ambercta text-navy font-extrabold w-8 h-8 rounded-full flex items-center justify-center shrink-0">{i + 1}</span><span><strong className="block">{t}</strong><span className="text-blue-200">{d}</span></span></li>)}
+            {[['1. Tell us what you need', 'Fill the booking form or WhatsApp us with photos of your space / appliance list.'], ['2. Site survey & fixed quote', 'We visit (Lagos/Ogun), audit load or camera positions, and give a written fixed price — no surprises.'], ['3. Installation day', 'Neat wiring, labelled connections, testing and cleanup. Most home installs finish same day.'], ['4. Handover & warranty', 'We configure your app/remote viewing, train you, and issue warranty cards for products + workmanship.']].map(([t, d], i) => <li key={i} className="flex gap-3"><span className="bg-ambercta text-navy font-extrabold w-8 h-8 rounded-full flex items-center justify-center shrink-0">{i + 1}</span><span><strong className="block">{t}</strong><span className="text-blue-200">{d}</span></span></li>)}
           </ol>
           <p className="text-xs text-blue-300 mt-5">For installers buying kits for client jobs, ask about trade accounts on the Wholesale page.</p>
         </div>

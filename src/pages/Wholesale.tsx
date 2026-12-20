@@ -4,7 +4,7 @@ import { ServiceForm } from './Services';
 import { formatNaira } from '../lib/format';
 
 export default function Wholesale() {
-  const tiers = [
+  const tiers: { name: string; range: string; perks: string[]; hot?: boolean }[] = [
     { name: 'Retail', range: '1 – 4 units', perks: ['Standard shop prices', 'Warranty included', 'Pay on delivery (selected areas)'] },
     { name: 'Reseller', range: '5+ units / ₦250,000+', perks: ['Wholesale tier price shown in shop', 'Priority stock reservation', 'Dedicated WhatsApp line', 'Weekly price list'], hot: true },
     { name: 'Installer / Bulk', range: 'Project quantities', perks: ['Project-based quotes in 24hrs', 'Delivery to site nationwide', 'Credit terms by agreement*'] },
@@ -15,7 +15,7 @@ export default function Wholesale() {
       <h1 className="font-display text-3xl font-extrabold text-navy mt-2">Reseller & Wholesale Pricing</h1>
       <p className="text-slate-600 mt-2 max-w-3xl">Installers, shops and resellers across Nigeria buy from Eskimi at Alaba wholesale prices. Approved reseller accounts automatically see wholesale prices on every product — no need to ask for each item.</p>
       <div className="grid md:grid-cols-3 gap-4 mt-7">
-        {tiers.map((t: any, i: number) => (
+        {tiers.map((t, i) => (
           <div key={i} className={`rounded-3xl p-6 border ${t.hot ? 'bg-navy text-white border-navy shadow-xl' : 'bg-white border-slate-200'}`}>
             <h2 className="font-display font-extrabold text-xl">{t.name}</h2><p className={`text-sm font-bold mt-0.5 ${t.hot ? 'text-ambercta' : 'text-brand'}`}>{t.range}</p>
             <ul className="space-y-2 mt-4 text-sm">{t.perks.map((p: string, j: number) => <li key={j} className="flex gap-2"><ShieldCheck size={16} className={t.hot ? 'text-ambercta shrink-0 mt-0.5' : 'text-emerald-500 shrink-0 mt-0.5'} />{p}</li>)}</ul>

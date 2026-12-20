@@ -1,16 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { PackageSearch, CheckCircle2 } from 'lucide-react';
 import { apiGet } from '../lib/api';
 import { formatNaira, waLink } from '../lib/format';
+import { errorMessage, type Order } from '../lib/types';
 
 const STEPS = ['Pending', 'Confirmed', 'Packed', 'Out for Delivery', 'Delivered'];
 export default function Track() {
   const [params] = useSearchParams();
   const [num, setNum] = useState(params.get('order') || '');
   const [phone, setPhone] = useState(params.get('phone') || '');
-  const [order, setOrder] = useState<any>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
-  async function track(e?: any) { e?.preventDefault(); setErr(''); setOrder(null); if (!num.trim() || !phone.trim()) { setErr('Enter both order number and phone number used at checkout.'); return; } setBusy(true); try { const o = await apiGet(`/api/orders?orderNumber=${encodeURIComponent(num.trim())}&phone=${encodeURIComponent(phone.trim())}`); setOrder(o); } catch (er: any) { setErr(er.message || 'Order not found. Check the number and phone.'); } finally { setBusy(false); } }
+  const [order, setOrder] = useState<Order | null>(null); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
+  async function track(e?: FormEvent) { e?.preventDefault(); setErr(''); setOrder(null); if (!num.trim() || !phone.trim()) { setErr('Enter both order number and phone number used at checkout.'); return; } setBusy(true); try { const o = await apiGet<Order>(`/api/orders?orderNumber=${encodeURIComponent(num.trim())}&phone=${encodeURIComponent(phone.trim())}`); setOrder(o); } catch (er) { setErr(errorMessage(er, 'Order not found. Check the number and phone.')); } finally { setBusy(false); } }
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { if (params.get('order') && params.get('phone')) track(); // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
@@ -32,7 +34,7 @@ export default function Track() {
           ) : <p className="text-sm text-red-600 font-semibold mt-3">This order was cancelled. Please contact us on WhatsApp if you need help re-ordering.</p>}
           <dl className="text-sm mt-5 space-y-1.5 border-t border-slate-100 pt-4">
             <div className="flex justify-between"><dt className="text-slate-500">Customer</dt><dd className="font-semibold">{order.customer_name}</dd></div>
-            <div className="flex justify-between"><dt className="text-slate-500">Items</dt><dd className="text-right">{(order.items || []).map((i: any) => `${i.name} ×${i.qty}`).join(', ')}</dd></div>
+            <div className="flex justify-between"><dt className="text-slate-500">Items</dt><dd className="text-right">{(order.items || []).map((i) => `${i.name} ×${i.qty}`).join(', ')}</dd></div>
             <div className="flex justify-between"><dt className="text-slate-500">Total</dt><dd className="font-extrabold text-navy">{formatNaira(order.total)} ({order.payment_status})</dd></div>
             <div className="flex justify-between"><dt className="text-slate-500">Delivery to</dt><dd className="text-right">{order.delivery_method === 'pickup' ? 'Pickup — Alaba Shop' : `${order.address}, ${order.lga} ${order.state}`}</dd></div>
             <div className="flex justify-between"><dt className="text-slate-500">Ordered</dt><dd>{new Date(order.created_at).toLocaleString('en-NG')}</dd></div>
