@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, ArrowRight, Star, Quote, Send, Zap, Cctv, Cable, ShieldCheck, Truck, Wrench, ShoppingCart } from 'lucide-react';
 import { apiGet, apiPost } from '../lib/api';
 import ProductCard, { TrustStrip, SkeletonCard } from '../components/ProductCard';
-import { useStore } from '../contexts/StoreContext';
 import { waLink, formatNaira } from '../lib/format';
+import { errorMessage, type Category, type HeroSlide, type Product, type ProductListResponse } from '../lib/types';
 
-const FALLBACK_SLIDES = [
+const FALLBACK_SLIDES: HeroSlide[] = [
   { id: 1, headline: 'Complete CCTV Kits — Installed & Warrantied', subtext: '4 & 8-channel Hikvision and Dahua kits with DVR, cameras, cables and free setup guide. From ₦96,000.', button_text: 'Shop CCTV Kits', button_link: '/shop?category=1', image: '/images/hero-cctv.jpg' },
   { id: 2, headline: 'Power Solutions That Beat NEPA Interruptions', subtext: 'Inverters, lithium & tubular batteries, solar panels and UPS — sized correctly for your home or office.', button_text: 'Power Solutions', button_link: '/shop?category=2', image: '/images/hero-solar.jpg' },
   { id: 3, headline: 'Cables, Networking & Accessories', subtext: 'Cat6 boxes, HDMI, routers and genuine phone accessories at Alaba wholesale prices — delivered nationwide.', button_text: 'Cables & Accessories', button_link: '/shop?category=3', image: '/images/hero-cables.jpg' },
@@ -14,11 +14,11 @@ const FALLBACK_SLIDES = [
 ];
 
 function Hero() {
-  const [slides, setSlides] = useState<any[]>(FALLBACK_SLIDES);
+  const [slides, setSlides] = useState<HeroSlide[]>(FALLBACK_SLIDES);
   const [idx, setIdx] = useState(0);
   const [paused, setPaused] = useState(false);
   const touchX = useRef<number | null>(null);
-  useEffect(() => { apiGet('/api/content?resource=hero').then(d => { if (Array.isArray(d) && d.length) setSlides(d); }).catch(() => {}); }, []);
+  useEffect(() => { apiGet<HeroSlide[]>('/api/content?resource=hero').then(d => { if (Array.isArray(d) && d.length) setSlides(d); }).catch(() => { /* keep fallback slides */ }); }, []);
   useEffect(() => {
     if (paused || slides.length < 2) return;
     const t = setInterval(() => setIdx(i => (i + 1) % slides.length), 5000);
@@ -28,9 +28,9 @@ function Hero() {
   const next = () => setIdx(i => (i + 1) % slides.length);
   return (
     <section aria-label="Featured promotions" className="relative bg-navy overflow-hidden" onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
-      onTouchStart={e => { touchX.current = e.touches[0].clientX; }} onTouchEnd={e => { if (touchX.current === null) return; const dx = e.changedTouches[0].clientX - touchX.current; if (Math.abs(dx) > 45) dx < 0 ? next() : prev(); touchX.current = null; }}>
+      onTouchStart={e => { touchX.current = e.touches[0].clientX; }} onTouchEnd={e => { if (touchX.current === null) return; const dx = e.changedTouches[0].clientX - touchX.current; if (Math.abs(dx) > 45) { if (dx < 0) next(); else prev(); } touchX.current = null; }}>
       <div className="relative h-[340px] sm:h-[420px] lg:h-[470px]">
-        {slides.map((s: any, i: number) => (
+        {slides.map((s, i) => (
           <div key={s.id || i} className={`absolute inset-0 transition-opacity duration-[1200ms] ${i === idx ? 'opacity-100 z-10' : 'opacity-0 z-0'}`} aria-hidden={i !== idx}>
             <img src={s.image} alt={s.headline} loading={i === 0 ? 'eager' : 'lazy'} className="absolute inset-0 w-full h-full object-cover" />
             <div className="absolute inset-0 bg-gradient-to-r from-navy/95 via-navy/75 to-navy/20" />
@@ -50,15 +50,14 @@ function Hero() {
         <button onClick={prev} aria-label="Previous slide" className="absolute left-3 top-1/2 -translate-y-1/2 z-20 bg-white/90 hover:bg-white rounded-full p-2 shadow"><ChevronLeft /></button>
         <button onClick={next} aria-label="Next slide" className="absolute right-3 top-1/2 -translate-y-1/2 z-20 bg-white/90 hover:bg-white rounded-full p-2 shadow"><ChevronRight /></button>
         <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex gap-2">
-          {slides.map((_: any, i: number) => <button key={i} onClick={() => setIdx(i)} aria-label={`Go to slide ${i + 1}`} className={`h-2.5 rounded-full transition-all ${i === idx ? 'w-8 bg-ambercta' : 'w-2.5 bg-white/60 hover:bg-white'}`} />)}
+          {slides.map((_, i) => <button key={i} onClick={() => setIdx(i)} aria-label={`Go to slide ${i + 1}`} className={`h-2.5 rounded-full transition-all ${i === idx ? 'w-8 bg-ambercta' : 'w-2.5 bg-white/60 hover:bg-white'}`} />)}
         </div>
       </>)}
     </section>
   );
 }
 
-function ProductRow({ title, subtitle, items, loading, link }: any) {
-  const { showToast } = useStore();
+function ProductRow({ title, subtitle, items, loading, link }: { title: string; subtitle: string; items: Product[]; loading: boolean; link?: string }) {
   if (!loading && (!items || items.length === 0)) return null;
   return (
     <section className="max-w-7xl mx-auto px-4 mt-10">
@@ -68,38 +67,38 @@ function ProductRow({ title, subtitle, items, loading, link }: any) {
       </div>
       <div className="flex gap-3 overflow-x-auto no-scrollbar pb-2 -mx-4 px-4 snap-x">
         {loading ? Array.from({ length: 5 }).map((_, i) => <div key={i} className="min-w-[220px] max-w-[220px] w-[220px] snap-start"><SkeletonCard /></div>)
-          : items.map((p: any) => <div key={p.id} className="min-w-[220px] max-w-[220px] w-[220px] snap-start flex"><ProductCard product={p} /></div>)}
+          : items.map(p => <div key={p.id} className="min-w-[220px] max-w-[220px] w-[220px] snap-start flex"><ProductCard product={p} /></div>)}
       </div>
-      <span className="hidden">{showToast ? '' : ''}</span>
     </section>
   );
 }
 
+const CAT_IMAGES: Record<number, string> = { 1: 'https://images.unsplash.com/photo-1557862921-37829c790f19?auto=format&fit=crop&w=600&q=80', 2: 'https://images.unsplash.com/photo-1509391366360-2e959784a276?auto=format&fit=crop&w=600&q=80', 3: 'https://images.unsplash.com/photo-1544197150-b99a580bb7a8?auto=format&fit=crop&w=600&q=80', 4: 'https://images.unsplash.com/photo-1593359677879-a4bb92f829d1?auto=format&fit=crop&w=600&q=80', 5: 'https://images.unsplash.com/photo-1590658268037-6bf12165a8df?auto=format&fit=crop&w=600&q=80', 6: 'https://images.unsplash.com/photo-1586023492125-27b2c045efd7?auto=format&fit=crop&w=600&q=80' };
+
 export default function Home() {
-  const [cats, setCats] = useState<any[]>([]);
-  const [hot, setHot] = useState<any[]>([]); const [newArr, setNewArr] = useState<any[]>([]); const [best, setBest] = useState<any[]>([]);
+  const [cats, setCats] = useState<Category[]>([]);
+  const [hot, setHot] = useState<Product[]>([]); const [newArr, setNewArr] = useState<Product[]>([]); const [best, setBest] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [email, setEmail] = useState(''); const [phone, setPhone] = useState(''); const [subbed, setSubbed] = useState(false); const [subErr, setSubErr] = useState('');
   useEffect(() => {
     (async () => {
       try {
         const [c, h, n, b] = await Promise.all([
-          apiGet('/api/content?resource=categories').catch(() => []),
-          apiGet('/api/products?flag=hot&limit=10'),
-          apiGet('/api/products?flag=new&limit=10'),
-          apiGet('/api/products?sort=popular&limit=10'),
+          apiGet<Category[]>('/api/content?resource=categories').catch(() => [] as Category[]),
+          apiGet<ProductListResponse>('/api/products?flag=hot&limit=10'),
+          apiGet<ProductListResponse>('/api/products?flag=new&limit=10'),
+          apiGet<ProductListResponse>('/api/products?sort=popular&limit=10'),
         ]);
         setCats(Array.isArray(c) ? c : []); setHot(h.items || []); setNewArr(n.items || []); setBest(b.items || []);
       } catch (e) { console.error(e); } finally { setLoading(false); }
     })();
   }, []);
-  async function subscribe(e: any) {
+  async function subscribe(e: FormEvent) {
     e.preventDefault(); setSubErr('');
     if (!phone && !email) { setSubErr('Enter your phone (for WhatsApp deals) or email.'); return; }
     try { await apiPost('/api/quotes', { type: 'newsletter', name: email.split('@')[0] || 'Newsletter subscriber', phone: phone || email, email, message: 'Subscribe to deals & promo updates' }); setSubbed(true); }
-    catch (err: any) { setSubErr(err.message || 'Could not subscribe. Please try WhatsApp.'); }
+    catch (err) { setSubErr(errorMessage(err, 'Could not subscribe. Please try WhatsApp.')); }
   }
-  const catImages: any = { 1: 'https://images.unsplash.com/photo-1557862921-37829c790f19?auto=format&fit=crop&w=600&q=80', 2: 'https://images.unsplash.com/photo-1509391366360-2e959784a276?auto=format&fit=crop&w=600&q=80', 3: 'https://images.unsplash.com/photo-1544197150-b99a580bb7a8?auto=format&fit=crop&w=600&q=80', 4: 'https://images.unsplash.com/photo-1593359677879-a4bb92f829d1?auto=format&fit=crop&w=600&q=80', 5: 'https://images.unsplash.com/photo-1590658268037-6bf12165a8df?auto=format&fit=crop&w=600&q=80', 6: 'https://images.unsplash.com/photo-1586023492125-27b2c045efd7?auto=format&fit=crop&w=600&q=80' };
   return (
     <main>
       <Hero />
@@ -108,9 +107,9 @@ export default function Home() {
         <h2 className="font-display text-xl sm:text-2xl font-extrabold text-navy">Shop by Category</h2>
         <p className="text-sm text-slate-500 mb-4">Genuine stock, verified warranty — retail and wholesale prices.</p>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-          {loading ? Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-36 skeleton rounded-2xl" />) : cats.map((c: any) => (
+          {loading ? Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-36 skeleton rounded-2xl" />) : cats.map(c => (
             <Link key={c.id} to={`/shop?category=${c.id}`} className="group relative rounded-2xl overflow-hidden h-32 sm:h-40 bg-navy">
-              <img src={c.image || catImages[c.id]} alt={c.name} loading="lazy" className="absolute inset-0 w-full h-full object-cover opacity-90 group-hover:scale-110 transition duration-500" />
+              <img src={c.image || CAT_IMAGES[c.id]} alt={c.name} loading="lazy" className="absolute inset-0 w-full h-full object-cover opacity-90 group-hover:scale-110 transition duration-500" />
               <div className="absolute inset-0 bg-gradient-to-t from-navy/95 via-navy/30 to-transparent" />
               <span className="absolute bottom-0 p-3 text-white font-display font-bold text-sm sm:text-base leading-tight">{c.name}</span>
             </Link>
