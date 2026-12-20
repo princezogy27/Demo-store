@@ -64,9 +64,9 @@ supabase/        Database schema and seed data
    ```bash
    cp .env.example .env.local
    ```
-   Fill in your Supabase URL and keys. `PAYSTACK_SECRET_KEY` and `VITE_PAYSTACK_PUBLIC_KEY` are optional. Without them, checkout runs in demo mode.
+   Fill in your Supabase URL and keys. `PAYSTACK_SECRET_KEY` is optional. Without it, card payments stay off: the order is saved as unpaid and the customer sees that payment is not available. The app never marks an order as paid without a real Paystack check.
 
-4. Create the owner account. Sign up in the app with `admin@eskimi.ng`. That account is given the admin role on first sign-in.
+4. Create the owner account. Sign up in the app with `admin@eskimi.ng`. That account is given the admin role on first sign-in. No other account can give itself an admin role.
 
 5. Start the dev server:
    ```bash
@@ -81,6 +81,27 @@ supabase/        Database schema and seed data
 | `npm run build`   | Type-check and build for production |
 | `npm run preview` | Preview the production build |
 | `npm run lint`    | Run ESLint |
+
+## Security and database setup
+
+- **Row Level Security (RLS)** is on for every table. `supabase/seed.sql` creates the policies. The browser (anon key) can read only the shop catalogue and the signed-in user's own rows. All writes go through the `api/` functions, which use `SUPABASE_SERVICE_ROLE_KEY` on the server. Never expose that key in the browser or commit it.
+- **Admin role**: the server reads the role from the `profiles` table. The client cannot set a role. To make someone staff or admin, the owner changes the role in Admin -> Customers.
+- **Stock**: orders and admin stock changes use the `decrement_stock` and `increment_stock` database functions. Stock never goes below zero, even when two orders arrive at once.
+- **Orders**: listing orders by email needs a signed-in user (own orders only). Tracking by order number always needs the phone number, unless the signed-in owner or an admin asks.
+- **Uploads**: image uploads need an admin session, allow image types only, and are capped at 5 MB.
+- **Paystack**: the payment amount is taken from the order on the server. Verification checks the Paystack transaction amount against the order total before an order is marked paid.
+- **Reviews**: the verified-buyer badge is set on the server from the signed-in user's own paid orders.
+
+### Server environment variables
+
+| Variable | Where | Purpose |
+|----------|-------|---------|
+| `VITE_SUPABASE_URL` | Browser | Supabase project URL |
+| `VITE_SUPABASE_ANON_KEY` | Browser | Public anon key (safe to expose; RLS protects data) |
+| `NEXT_PUBLIC_SUPABASE_URL` | Server (and browser fallback) | Supabase project URL for the functions |
+| `SUPABASE_SERVICE_ROLE_KEY` | Server only, secret | Lets the functions read and write all tables |
+| `PAYSTACK_SECRET_KEY` | Server only, secret | Enables live Paystack payments and verification |
+| `VITE_PAYSTACK_PUBLIC_KEY` | Browser | Paystack public key, for the payment page |
 
 ## Deployment
 
