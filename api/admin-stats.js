@@ -1,10 +1,9 @@
 import supabase from './db-client.js';
-function cors(res){res.setHeader('Access-Control-Allow-Origin','*');res.setHeader('Access-Control-Allow-Methods','GET, POST, PUT, DELETE, OPTIONS');res.setHeader('Access-Control-Allow-Headers','Content-Type, Authorization');}
-async function isAdmin(req){const t=(req.headers.authorization||'').replace('Bearer ','');if(!t)return false;const{data,error}=await supabase.auth.getUser(t);if(error||!data?.user)return false;if(data.user.email==='admin@eskimi.ng')return true;const{data:p}=await supabase.from('profiles').select('role').eq('email',data.user.email).maybeSingle();return p&&['admin','staff','owner'].includes(p.role);}
+import { cors, adminUser } from './auth.js';
 export default async function handler(req,res){
   cors(res); if(req.method==='OPTIONS') return res.status(204).end();
   try{
-    if(!(await isAdmin(req))) return res.status(401).json({error:'Admin required'});
+    if(!(await adminUser(req))) return res.status(401).json({error:'Admin required'});
     const today=new Date(); today.setHours(0,0,0,0);
     const [ordersRes,prodsRes,quotesRes]=await Promise.all([
       supabase.from('orders').select('*').order('created_at',{ascending:false}).limit(200),
