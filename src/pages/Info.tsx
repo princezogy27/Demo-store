@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
-import { useParams, Link } from 'react-router-dom';
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
+import { useParams } from 'react-router-dom';
 import { Phone, MessageCircle, MapPin, Clock, Mail, ChevronDown, ShieldCheck } from 'lucide-react';
 import { waLink, WHATSAPP_NUMBER } from '../lib/format';
 import { apiPost } from '../lib/api';
+import { errorMessage } from '../lib/types';
 
 const FAQS = [
   ['Are your products original?', 'Yes. Eskimi only stocks sealed, genuine products sourced from authorised distributors (Hikvision, Dahua, Luminous, APC, Samsung, Oraimo, Anker, TP-Link and others). Every electronics product carries a warranty card/receipt. If a product arrives sealed differently than expected, contact us before installation and we will inspect and replace if confirmed non-genuine.'],
@@ -22,7 +23,7 @@ function FaqContent() {
 
 function ContactForm() {
   const [f, setF] = useState({ name: '', phone: '', message: '' }); const [msg, setMsg] = useState(''); const [err, setErr] = useState('');
-  async function submit(e: any) { e.preventDefault(); setErr(''); if (f.phone.replace(/\D/g, '').length < 10) { setErr('Enter a valid phone number'); return; } try { await apiPost('/api/quotes', { type: 'General enquiry', name: f.name, phone: f.phone, message: f.message }); setMsg('Message sent! We will reply by phone/WhatsApp shortly.'); setF({ name: '', phone: '', message: '' }); } catch (er: any) { setErr(er.message); } }
+  async function submit(e: FormEvent) { e.preventDefault(); setErr(''); if (f.phone.replace(/\D/g, '').length < 10) { setErr('Enter a valid phone number'); return; } try { await apiPost('/api/quotes', { type: 'General enquiry', name: f.name, phone: f.phone, message: f.message }); setMsg('Message sent! We will reply by phone/WhatsApp shortly.'); setF({ name: '', phone: '', message: '' }); } catch (er) { setErr(errorMessage(er, 'Could not send your message.')); } }
   const inp = "mt-1 w-full border border-slate-300 rounded-xl px-3 py-2.5 text-sm";
   return <form onSubmit={submit} className="bg-white border border-slate-200 rounded-2xl p-5 space-y-3"><h3 className="font-display font-bold text-navy">Send us a message</h3>
     <label className="block text-sm font-semibold text-slate-600">Name<input value={f.name} onChange={e => setF({ ...f, name: e.target.value })} required className={inp} /></label>
@@ -32,8 +33,8 @@ function ContactForm() {
     <button className="bg-brand text-white font-bold px-5 py-3 rounded-xl">Send Message</button></form>;
 }
 
-function PolicyShell({ title, children }: any) { return <main className="max-w-4xl mx-auto px-4 py-8 fade-up"><h1 className="font-display text-3xl font-extrabold text-navy">{title}</h1><div className="mt-5 space-y-4 text-slate-700 leading-relaxed text-[15px]">{children}</div></main>; }
-function H({ children }: any) { return <h2 className="font-display text-xl font-bold text-navy pt-3">{children}</h2>; }
+function PolicyShell({ title, children }: { title: string; children: ReactNode }) { return <main className="max-w-4xl mx-auto px-4 py-8 fade-up"><h1 className="font-display text-3xl font-extrabold text-navy">{title}</h1><div className="mt-5 space-y-4 text-slate-700 leading-relaxed text-[15px]">{children}</div></main>; }
+function H({ children }: { children: ReactNode }) { return <h2 className="font-display text-xl font-bold text-navy pt-3">{children}</h2>; }
 
 export default function Info() {
   const { page } = useParams();
