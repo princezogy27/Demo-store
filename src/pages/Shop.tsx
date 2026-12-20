@@ -4,15 +4,16 @@ import { SlidersHorizontal, LayoutGrid, List, X, ChevronLeft, ChevronRight, Sear
 import { apiGet } from '../lib/api';
 import ProductCard, { SkeletonCard } from '../components/ProductCard';
 import { formatNaira } from '../lib/format';
+import type { Brand, Category, Product, ProductListResponse } from '../lib/types';
 
 const PRICE_PRESETS = [10000, 50000, 100000, 200000, 500000];
 
 export default function Shop() {
   const [params, setParams] = useSearchParams();
-  const [items, setItems] = useState<any[]>([]);
+  const [items, setItems] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true); const [error, setError] = useState('');
   const [total, setTotal] = useState(0); const [pages, setPages] = useState(1);
-  const [cats, setCats] = useState<any[]>([]); const [brands, setBrands] = useState<any[]>([]);
+  const [cats, setCats] = useState<Category[]>([]); const [brands, setBrands] = useState<Brand[]>([]);
   const [layout, setLayout] = useState<'grid' | 'list'>('grid');
   const [filtersOpen, setFiltersOpen] = useState(false);
   const page = Number(params.get('page') || 1);
@@ -32,22 +33,24 @@ export default function Shop() {
     setParams(next);
   }
   useEffect(() => {
-    apiGet('/api/content?resource=categories').then(d => Array.isArray(d) && setCats(d)).catch(() => {});
-    apiGet('/api/content?resource=brands').then(d => Array.isArray(d) && setBrands(d)).catch(() => {});
+    apiGet<Category[]>('/api/content?resource=categories').then(d => Array.isArray(d) && setCats(d)).catch(() => { /* categories are optional */ });
+    apiGet<Brand[]>('/api/content?resource=brands').then(d => Array.isArray(d) && setBrands(d)).catch(() => { /* brands are optional */ });
   }, []);
   useEffect(() => {
-    let cancelled = false; setLoading(true); setError('');
+    let cancelled = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setLoading(true); setError('');
     const qs = new URLSearchParams({ page: String(page), limit: '12', sort });
     if (category) qs.set('category', category); if (brand) qs.set('brand', brand); if (search) qs.set('search', search);
     if (flag) qs.set('flag', flag); if (inStock) qs.set('inStock', '1'); if (minPrice) qs.set('minPrice', minPrice);
     if (maxPrice) qs.set('maxPrice', maxPrice); if (minRating) qs.set('minRating', minRating);
-    apiGet(`/api/products?${qs.toString()}`).then(d => { if (!cancelled) { setItems(d.items || []); setTotal(d.total || 0); setPages(d.pages || 1); } })
-      .catch(e => { if (!cancelled) setError(e.message || 'Could not load products.'); })
+    apiGet<ProductListResponse>(`/api/products?${qs.toString()}`).then(d => { if (!cancelled) { setItems(d.items || []); setTotal(d.total || 0); setPages(d.pages || 1); } })
+      .catch(e => { if (!cancelled) setError(e instanceof Error ? e.message : 'Could not load products.'); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [category, brand, search, flag, sort, inStock, minPrice, maxPrice, minRating, page]);
 
-  const activeCat = useMemo(() => cats.find((c: any) => String(c.id) === category), [cats, category]);
+  const activeCat = useMemo(() => cats.find((c) => String(c.id) === category), [cats, category]);
   const title = search ? `Results for “${search}”` : flag === 'hot' ? 'Hot Deals' : flag === 'new' ? 'New Arrivals' : activeCat ? activeCat.name : 'Shop All Electronics';
   const activeFilters = [search, flag, brand, inStock ? 'inStock' : '', minPrice, maxPrice, minRating].filter(Boolean).length;
 
@@ -56,12 +59,12 @@ export default function Shop() {
       <div>
         <h4 className="font-display font-bold text-navy mb-2">Category</h4>
         <button onClick={() => update({ category: '' })} className={`block w-full text-left text-sm py-1.5 px-2 rounded-lg ${!category ? 'bg-blue-50 text-brand font-bold' : 'text-slate-600 hover:bg-slate-50'}`}>All Categories</button>
-        {cats.map((c: any) => <button key={c.id} onClick={() => update({ category: String(c.id) })} className={`block w-full text-left text-sm py-1.5 px-2 rounded-lg ${String(category) === String(c.id) ? 'bg-blue-50 text-brand font-bold' : 'text-slate-600 hover:bg-slate-50'}`}>{c.name}</button>)}
+        {cats.map((c) => <button key={c.id} onClick={() => update({ category: String(c.id) })} className={`block w-full text-left text-sm py-1.5 px-2 rounded-lg ${String(category) === String(c.id) ? 'bg-blue-50 text-brand font-bold' : 'text-slate-600 hover:bg-slate-50'}`}>{c.name}</button>)}
       </div>
       <div>
         <h4 className="font-display font-bold text-navy mb-2">Brand</h4>
         <button onClick={() => update({ brand: '' })} className={`block w-full text-left text-sm py-1.5 px-2 rounded-lg ${!brand ? 'bg-blue-50 text-brand font-bold' : 'text-slate-600'}`}>All Brands</button>
-        {brands.map((b: any) => <button key={b.id} onClick={() => update({ brand: String(b.id) })} className={`block w-full text-left text-sm py-1.5 px-2 rounded-lg ${String(brand) === String(b.id) ? 'bg-blue-50 text-brand font-bold' : 'text-slate-600 hover:bg-slate-50'}`}>{b.name}</button>)}
+        {brands.map((b) => <button key={b.id} onClick={() => update({ brand: String(b.id) })} className={`block w-full text-left text-sm py-1.5 px-2 rounded-lg ${String(brand) === String(b.id) ? 'bg-blue-50 text-brand font-bold' : 'text-slate-600 hover:bg-slate-50'}`}>{b.name}</button>)}
       </div>
       <div>
         <h4 className="font-display font-bold text-navy mb-2">Price Range</h4>
@@ -111,9 +114,9 @@ export default function Shop() {
               <button onClick={() => setParams(new URLSearchParams())} className="mt-4 bg-brand text-white font-bold px-5 py-2.5 rounded-xl">Clear Filters & Search</button>
             </div>
           ) : layout === 'grid' ? (
-            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">{items.map((p: any) => <ProductCard key={p.id} product={p} />)}</div>
+            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">{items.map((p) => <ProductCard key={p.id} product={p} />)}</div>
           ) : (
-            <div className="space-y-3">{items.map((p: any) => <ProductCard key={p.id} product={p} layout="list" />)}</div>
+            <div className="space-y-3">{items.map((p) => <ProductCard key={p.id} product={p} layout="list" />)}</div>
           )}
           {pages > 1 && !loading && (
             <nav className="flex items-center justify-center gap-2 mt-8" aria-label="Pagination">
