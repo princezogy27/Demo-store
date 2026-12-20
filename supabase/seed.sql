@@ -60,20 +60,144 @@ create table if not exists public.stock_logs (
 insert into storage.buckets (id, name, public) values ('eskimi-images','eskimi-images', true)
 on conflict (id) do nothing;
 
--- Disable RLS for simplicity (app uses service-role key server-side; auth via Supabase Auth + profile roles)
-alter table public.categories disable row level security;
-alter table public.brands disable row level security;
-alter table public.profiles disable row level security;
-alter table public.products disable row level security;
-alter table public.hero_slides disable row level security;
-alter table public.coupons disable row level security;
-alter table public.delivery_zones disable row level security;
-alter table public.settings disable row level security;
-alter table public.orders disable row level security;
-alter table public.reviews disable row level security;
-alter table public.wishlist_items disable row level security;
-alter table public.quote_requests disable row level security;
-alter table public.stock_logs disable row level security;
+-- ============================================================
+-- Row Level Security (RLS)
+-- The browser only holds the public anon key. RLS makes sure that key
+-- can only read the shop catalogue and a user's own rows. All writes
+-- from the site go through the Vercel functions, which use the service
+-- role key on the server (that key bypasses RLS).
+-- ============================================================
+alter table public.categories enable row level security;
+alter table public.brands enable row level security;
+alter table public.profiles enable row level security;
+alter table public.products enable row level security;
+alter table public.hero_slides enable row level security;
+alter table public.coupons enable row level security;
+alter table public.delivery_zones enable row level security;
+alter table public.settings enable row level security;
+alter table public.orders enable row level security;
+alter table public.reviews enable row level security;
+alter table public.wishlist_items enable row level security;
+alter table public.quote_requests enable row level security;
+alter table public.stock_logs enable row level security;
+
+-- Helper: is the signed-in user an admin, staff or owner?
+create or replace function public.is_admin()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.profiles p
+    where p.id = auth.uid() and p.role in ('admin','staff','owner')
+  );
+$$;
+revoke all on function public.is_admin() from public;
+grant execute on function public.is_admin() to authenticated;
+
+-- Drop old policies first so this file can be run again safely.
+do $$
+declare r record;
+begin
+  for r in select policyname, tablename from pg_policies where schemaname = 'public' loop
+    execute format('drop policy if exists %I on public.%I', r.policyname, r.tablename);
+  end loop;
+end $$;
+
+-- Public catalogue: anyone may read, only admins may change it.
+create policy "catalogue read categories" on public.categories for select using (true);
+create policy "catalogue read brands" on public.brands for select using (true);
+create policy "catalogue read products" on public.products for select using (true);
+create policy "catalogue read hero" on public.hero_slides for select using (true);
+create policy "catalogue read delivery" on public.delivery_zones for select using (true);
+create policy "catalogue read settings" on public.settings for select using (true);
+
+create policy "admin write categories" on public.categories for all to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy "admin write brands" on public.brands for all to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy "admin write products" on public.products for all to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy "admin write hero" on public.hero_slides for all to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy "admin write delivery" on public.delivery_zones for all to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy "admin write settings" on public.settings for all to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy "admin write coupons" on public.coupons for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+-- Profiles: a user can read and update only their own row. Admins can read and change all.
+create policy "own profile read" on public.profiles for select to authenticated using (id = auth.uid() or public.is_admin());
+create policy "own profile insert" on public.profiles for insert to authenticated with check (id = auth.uid() and role = 'customer' and reseller_approved = false);
+create policy "own profile update" on public.profiles for update to authenticated using (id = auth.uid() or public.is_admin()) with check (id = auth.uid() or public.is_admin());
+create policy "admin profile delete" on public.profiles for delete to authenticated using (public.is_admin());
+
+-- Column grants: a signed-in user may only write these profile columns with the anon key.
+-- Role and reseller_approved cannot be changed by the user; the server functions set those.
+revoke insert, update, delete on public.profiles from authenticated, anon;
+grant insert (id, email, name, phone, reseller_requested) on public.profiles to authenticated;
+grant update (name, phone, reseller_requested) on public.profiles to authenticated;
+
+-- Orders: a user can read only their own orders. Only admins can change them.
+create policy "own orders read" on public.orders for select to authenticated
+  using (user_id = auth.uid() or lower(email) = lower(coalesce(auth.jwt() ->> 'email','')) or public.is_admin());
+create policy "admin orders write" on public.orders for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+-- Reviews: everyone can read approved reviews. New reviews are added by the server function.
+create policy "public read approved reviews" on public.reviews for select using (approved = true);
+create policy "admin write reviews" on public.reviews for all to authenticated using (public.is_admin()) with check (public.is_admin());
+
+-- Wishlists, quote requests and stock logs: admins only. The site uses the server functions for these.
+create policy "admin write wishlist" on public.wishlist_items for all to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy "admin read quotes" on public.quote_requests for select to authenticated using (public.is_admin());
+create policy "admin update quotes" on public.quote_requests for all to authenticated using (public.is_admin()) with check (public.is_admin());
+create policy "admin read stock logs" on public.stock_logs for select to authenticated using (public.is_admin());
+
+-- ============================================================
+-- Stock functions
+-- decrement_stock takes stock only when enough is left, in one statement,
+-- so two orders at the same time can never oversell the same unit.
+-- ============================================================
+create or replace function public.decrement_stock(p_product_id int, p_qty int)
+returns int
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  new_stock int;
+begin
+  if p_qty is null or p_qty <= 0 then
+    return null;
+  end if;
+  update public.products
+     set stock = stock - p_qty
+   where id = p_product_id and stock >= p_qty
+  returning stock into new_stock;
+  return new_stock;
+end;
+$$;
+
+create or replace function public.increment_stock(p_product_id int, p_qty int)
+returns int
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  new_stock int;
+begin
+  if p_qty is null or p_qty <= 0 then
+    return null;
+  end if;
+  update public.products
+     set stock = stock + p_qty
+   where id = p_product_id
+  returning stock into new_stock;
+  return new_stock;
+end;
+$$;
+
+revoke all on function public.decrement_stock(int, int) from public, anon, authenticated;
+revoke all on function public.increment_stock(int, int) from public, anon, authenticated;
+grant execute on function public.decrement_stock(int, int) to service_role;
+grant execute on function public.increment_stock(int, int) to service_role;
 
 truncate public.reviews, public.wishlist_items, public.stock_logs, public.orders,
   public.quote_requests, public.coupons, public.hero_slides, public.delivery_zones,
@@ -104,7 +228,8 @@ insert into public.products (id,name,slug,description,category_id,brand_id,price
 (10,'5kWh Lithium Battery Pack 51.2V','5kwh-lithium-battery','51.2V 100Ah wall-mounted LiFePO4 lithium battery (5.12kWh). 4000+ cycles, BMS included, works with most inverters.',2,3,340000,395000,298000,'LUM-LI5K',7,'["https://images.unsplash.com/photo-1619489646924-b4fce76b1db5?auto=format&fit=crop&w=900&q=80"]','{"Capacity":"5.12kWh","Chemistry":"LiFePO4","Cycles":"4000+"}','24 months warranty',false,false,true,4.9,8),
 (11,'100W Solar Floodlight with Remote','solar-floodlight-100w','All-in-one 100W solar floodlight with 6-hour charge, dusk-to-dawn sensor and remote control. No wiring needed.',2,3,28500,38000,24000,'SOL-FL100W',64,'["https://images.unsplash.com/photo-1508514177221-188b1cf16e9d?auto=format&fit=crop&w=900&q=80"]','{"Power":"100W LED","Panel":"Solar built-in","Runtime":"10-12 hrs"}','12 months warranty',false,true,false,4.5,68),
 (12,'550W Mono Solar Panel','550w-mono-solar-panel','550W monocrystalline solar panel, high efficiency for home solar systems. 25-year performance warranty from manufacturer.',2,3,145000,165000,126000,'SOL-PNL550',22,'["https://images.unsplash.com/photo-1509391366360-2e959784a276?auto=format&fit=crop&w=900&q=80"]','{"Power":"550W","Type":"Monocrystalline","Efficiency":"21%+"}','25 yrs panel performance',false,false,false,4.7,15),
-(13,'APC Back-UPS 1200VA / 650W','apc-backups-1200va','APC uninterruptible power supply for desktop, router and TV protection during outages. 4 outlets, LED indicators.',2,4,118000,135000,102000,'APC-BX1200',16,'["https://images.unsplash.com/photo-1619489646924-b4fce76b1db5?auto=format&fit=crop&w=900&q=80"]','{"Capacity":"1200VA","Outlets":"4","Runtime":"~15-30 min load dependent"}','12 months warranty',false,false,false,4.6,29),
+(13,'APC Back-UPS 1200VA / 650W','apc-backups-1200va','APC uninterruptible power supply for desktop, router and TV protection during outages. 4 outlets, LED indicators, 3-year warranty.
+',2,4,118000,135000,102000,'APC-BX1200',16,'["https://images.unsplash.com/photo-1619489646924-b4fce76b1db5?auto=format&fit=crop&w=900&q=80"]','{"Capacity":"1200VA","Outlets":"4","Runtime":"~15-30 min load dependent"}','12 months warranty',false,false,false,4.6,29),
 (14,'5,000VA Servo Stabilizer','5000va-stabilizer','5kVA automatic voltage stabilizer for fridges, TVs and whole-home protection against voltage fluctuations.',2,3,72000,88000,62000,'STB-5KVA',13,'["https://images.unsplash.com/photo-1619489646924-b4fce76b1db5?auto=format&fit=crop&w=900&q=80"]','{"Capacity":"5000VA","Input":"140-260V","Output":"220V"}','12 months warranty',false,false,false,4.4,17),
 (15,'Cat6 UTP Cable – 305m Box (Genuine Copper)','cat6-cable-box-305m','305m genuine copper Cat6 UTP cable for structured networking and CCTV PoE runs. Box packaging, metre markings.',3,8,68000,82000,59000,'CAB-CAT6-305',31,'["/images/hero-cables.jpg"]','{"Length":"305m","Core":"Genuine Copper","Type":"UTP Cat6"}','12 months warranty',true,true,false,4.8,44),
 (16,'HDMI Cable 15m – High Speed','hdmi-cable-15m','15-metre high-speed HDMI cable for TVs, projectors and decoders. Gold-plated connectors.',3,8,12500,17000,10500,'CAB-HDMI15',88,'["https://images.unsplash.com/photo-1544197150-b99a580bb7a8?auto=format&fit=crop&w=900&q=80"]','{"Length":"15m","Version":"HDMI 1.4 High Speed"}','6 months warranty',false,false,false,4.3,57),
