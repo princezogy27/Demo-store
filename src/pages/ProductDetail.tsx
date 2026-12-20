@@ -1,38 +1,43 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { Star, Heart, GitCompareArrows, ShoppingCart, Zap, MessageCircle, ShieldCheck, Truck, BadgeCheck, Minus, Plus, ChevronLeft, Check } from 'lucide-react';
 import { apiGet, apiPost } from '../lib/api';
-import ProductCard, { SkeletonCard } from '../components/ProductCard';
+import ProductCard from '../components/ProductCard';
 import { formatNaira, waLink, productImage, NIGERIAN_STATES } from '../lib/format';
 import { useStore } from '../contexts/StoreContext';
 import { useAuth } from '../contexts/AuthContext';
+import { errorMessage, type DeliveryZone, type Product, type ProductListResponse, type Review } from '../lib/types';
 
 export default function ProductDetail() {
   const { slug } = useParams();
   const navigate = useNavigate();
   const { addToCart, toggleWishlist, wishlist, toggleCompare, compare, pushRecent, showToast } = useStore();
   const { user, isReseller } = useAuth();
-  const [p, setP] = useState<any>(null); const [loading, setLoading] = useState(true); const [error, setError] = useState('');
+  const [p, setP] = useState<Product | null>(null); const [loading, setLoading] = useState(true); const [error, setError] = useState('');
   const [imgIdx, setImgIdx] = useState(0); const [qty, setQty] = useState(1);
-  const [related, setRelated] = useState<any[]>([]); const [reviews, setReviews] = useState<any[]>([]);
-  const [state, setState] = useState('Lagos'); const [zones, setZones] = useState<any[]>([]);
+  const [related, setRelated] = useState<Product[]>([]); const [reviews, setReviews] = useState<Review[]>([]);
+  const [state, setState] = useState('Lagos'); const [zones, setZones] = useState<DeliveryZone[]>([]);
   const [revName, setRevName] = useState(''); const [revRating, setRevRating] = useState(5); const [revComment, setRevComment] = useState(''); const [revMsg, setRevMsg] = useState(''); const [revBusy, setRevBusy] = useState(false);
   const [zoom, setZoom] = useState(false); const [origin, setOrigin] = useState('50% 50%');
   useEffect(() => {
-    if (!slug) return; let cancel = false; setLoading(true); setError(''); setP(null);
-    apiGet(`/api/products?slug=${encodeURIComponent(slug)}`).then(async (prod: any) => {
+    if (!slug) return;
+    let cancel = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setLoading(true); setError(''); setP(null);
+    apiGet<Product>(`/api/products?slug=${encodeURIComponent(slug)}`).then(async (prod) => {
       if (cancel) return; setP(prod); pushRecent(prod.id);
       const [rel, rev, z] = await Promise.all([
-        apiGet(`/api/products?category=${prod.category_id}&limit=8`).catch(() => ({ items: [] })),
-        apiGet(`/api/reviews?productId=${prod.id}`).catch(() => []),
-        apiGet('/api/content?resource=delivery').catch(() => []),
+        apiGet<ProductListResponse>(`/api/products?category=${prod.category_id}&limit=8`).catch(() => ({ items: [] as Product[] })),
+        apiGet<Review[]>(`/api/reviews?productId=${prod.id}`).catch(() => [] as Review[]),
+        apiGet<DeliveryZone[]>('/api/content?resource=delivery').catch(() => [] as DeliveryZone[]),
       ]);
-      if (!cancel) { setRelated((rel.items || []).filter((x: any) => x.id !== prod.id).slice(0, 4)); setReviews(Array.isArray(rev) ? rev : []); setZones(Array.isArray(z) ? z : []); }
-    }).catch((e: any) => { if (!cancel) setError(e.message || 'Product not found.'); }).finally(() => { if (!cancel) setLoading(false); });
+      if (!cancel) { setRelated((rel.items || []).filter(x => x.id !== prod.id).slice(0, 4)); setReviews(Array.isArray(rev) ? rev : []); setZones(Array.isArray(z) ? z : []); }
+    }).catch((e) => { if (!cancel) setError(errorMessage(e, 'Product not found.')); }).finally(() => { if (!cancel) setLoading(false); });
     return () => { cancel = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
-  useEffect(() => { if (user) setRevName(user.user_metadata?.name || user.email?.split('@')[0] || ''); }, [user]);
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { if (user) setRevName((user.user_metadata as { name?: string } | undefined)?.name || user.email?.split('@')[0] || ''); }, [user]);
   if (loading) return <main className="max-w-7xl mx-auto px-4 py-8 grid md:grid-cols-2 gap-8"><div className="h-96 skeleton rounded-3xl" /><div className="space-y-3"><div className="h-6 skeleton rounded w-3/4" /><div className="h-4 skeleton rounded w-1/2" /><div className="h-10 skeleton rounded w-1/3" /><div className="h-11 skeleton rounded" /></div></main>;
   if (error || !p) return <main className="max-w-3xl mx-auto px-4 py-16 text-center"><h1 className="font-display text-2xl font-extrabold text-navy">Product not found</h1><p className="text-slate-500 mt-2">{error || 'This product may have been removed.'}</p><Link to="/shop" className="inline-block mt-5 bg-brand text-white font-bold px-6 py-3 rounded-xl">Continue Shopping</Link></main>;
   const images: string[] = (Array.isArray(p.images) && p.images.length ? p.images : [productImage(p)]);
@@ -40,17 +45,18 @@ export default function ProductDetail() {
   const oldPrice = p.old_price ? Number(p.old_price) : null;
   const discount = oldPrice && oldPrice > Number(p.price) ? Math.round((1 - Number(p.price) / oldPrice) * 100) : 0;
   const inStock = Number(p.stock) > 0;
-  const zone = zones.find((z: any) => z.state?.toLowerCase() === state.toLowerCase());
+  const zone = zones.find((z) => z.state?.toLowerCase() === state.toLowerCase());
   const fee = zone ? Number(zone.fee) : 7000;
-  const specs: Record<string, any> = p.specs && typeof p.specs === 'object' ? p.specs : {};
+  const specs: Record<string, string | number> = p.specs && typeof p.specs === 'object' ? p.specs : {};
   const specEntries = Object.entries(specs).filter(([k, v]) => k && v !== '' && v !== null);
   const whatsappMsg = `Hello Eskimi Electronics, I want to order:\n\n${p.name}\nPrice: ${formatNaira(displayPrice)}\nQuantity: ${qty}\nProduct: ${window.location.origin}/product/${p.slug}`;
-  async function submitReview(e: any) {
+  async function submitReview(e: FormEvent) {
     e.preventDefault(); setRevMsg('');
+    if (!p) return;
     if (!revComment.trim()) { setRevMsg('Please write a short review.'); return; }
     setRevBusy(true);
-    try { const r = await apiPost('/api/reviews', { product_id: p.id, user_name: revName || 'Customer', email: user?.email || '', rating: revRating, comment: revComment }); setRevMsg(r.verified ? 'Thanks! Your verified review was submitted for moderation approval.' : 'Thanks! Your review was submitted and will appear after moderation. Verified buyers (matching order email) get a badge.'); setRevComment(''); showToast('Review submitted'); }
-    catch (err: any) { setRevMsg(err.message || 'Could not submit review.'); }
+    try { const r = await apiPost<{ verified?: boolean }>('/api/reviews', { product_id: p.id, user_name: revName || 'Customer', email: user?.email || '', rating: revRating, comment: revComment }); setRevMsg(r.verified ? 'Thanks! Your verified review was submitted for moderation approval.' : 'Thanks! Your review was submitted and will appear after moderation. Verified buyers (matching order email) get a badge.'); setRevComment(''); showToast('Review submitted'); }
+    catch (err) { setRevMsg(errorMessage(err, 'Could not submit review.')); }
     finally { setRevBusy(false); }
   }
   return (
@@ -111,7 +117,7 @@ export default function ProductDetail() {
           {specEntries.length > 0 && (
             <div className="bg-white border border-slate-200 rounded-2xl p-4 mt-4 overflow-hidden">
               <h3 className="font-display font-bold text-navy mb-2">Specifications</h3>
-              <table className="w-full text-sm"><tbody>{specEntries.map(([k, v]: any, i: number) => <tr key={k} className={i % 2 ? 'bg-slate-50' : ''}><td className="py-2 px-2 font-semibold text-slate-500 w-2/5">{k}</td><td className="py-2 px-2 text-slate-700">{String(v)}</td></tr>)}</tbody></table>
+              <table className="w-full text-sm"><tbody>{specEntries.map(([k, v], i) => <tr key={k} className={i % 2 ? 'bg-slate-50' : ''}><td className="py-2 px-2 font-semibold text-slate-500 w-2/5">{k}</td><td className="py-2 px-2 text-slate-700">{String(v)}</td></tr>)}</tbody></table>
             </div>
           )}
           <div className="bg-blue-50 border border-blue-100 rounded-2xl p-4 mt-4 text-sm text-slate-700">
@@ -124,7 +130,7 @@ export default function ProductDetail() {
         <div className="bg-white border border-slate-200 rounded-2xl p-5">
           <h2 className="font-display text-xl font-extrabold text-navy">Customer Reviews ({reviews.length})</h2>
           {reviews.length === 0 ? <p className="text-sm text-slate-500 mt-3">No approved reviews yet. Be the first — verified purchasers can earn a Verified badge when their order email matches.</p> :
-            <div className="space-y-4 mt-4">{reviews.map((r: any) => (
+            <div className="space-y-4 mt-4">{reviews.map((r) => (
               <article key={r.id} className="border-b border-slate-100 pb-4 last:border-0">
                 <div className="flex items-center gap-2 flex-wrap"><span className="font-bold text-navy text-sm">{r.user_name}</span>{r.verified && <span className="text-[11px] font-bold bg-emerald-100 text-emerald-700 px-2 py-0.5 rounded-full flex items-center gap-0.5"><Check size={11} /> Verified Purchaser</span>}<span className="flex gap-0.5 ml-auto">{[1,2,3,4,5].map(i => <Star key={i} size={13} className={i <= r.rating ? 'text-ambercta fill-ambercta' : 'text-slate-300'} />)}</span></div>
                 <p className="text-sm text-slate-600 mt-1.5">{r.comment}</p><p className="text-[11px] text-slate-400 mt-1">{new Date(r.created_at).toLocaleDateString('en-NG')}</p>
@@ -143,7 +149,7 @@ export default function ProductDetail() {
       {related.length > 0 && (
         <section className="mt-12">
           <h2 className="font-display text-xl sm:text-2xl font-extrabold text-navy mb-4">Related Products</h2>
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">{related.map((r: any) => <ProductCard key={r.id} product={r} />)}</div>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">{related.map((r) => <ProductCard key={r.id} product={r} />)}</div>
         </section>
       )}
     </main>
